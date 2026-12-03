@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crypto Chart</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  body { margin: 0; background: #131722; color: #d1d4dc; font: 13px -apple-system, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2a2e39; }
+  select, input { background: #1e222d; color: #d1d4dc; border: 1px solid #2a2e39; padding: 4px 6px; border-radius: 4px; }
+  #price { font-size: 16px; font-weight: 600; }
+  #ohlc { font-variant-numeric: tabular-nums; white-space: nowrap; } #ohlc i { font-style: normal; color: #787b86; margin-left: 8px; }
+  .up { color: #26a69a; } .down { color: #ef5350; }
+  #main { flex: 3; position: relative; min-height: 0; overflow: hidden; }
+  #quote { position: absolute; left: 12px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  #quote div { border: 1px solid; border-radius: 4px; padding: 4px 12px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; background: #131722; }
+  #quote small { display: block; font-size: 10px; font-weight: 400; }
+  #bidBox { color: #ef5350; } #askBox { color: #2962ff; } #spread { font-size: 11px; } #rsi { flex: 1.3; border-top: 1px solid #2a2e39; position: relative; min-height: 0; overflow: hidden; }
+  #wrap { flex: 1; display: flex; min-height: 0; } #charts { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #watch { width: 230px; border-left: 1px solid #2a2e39; overflow-y: auto; }
+  #alertBtn, #replayBtn, #tzBtn { background: #1e222d; color: #d1d4dc; border: 1px solid #2a2e39; border-radius: 4px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  #replayBar { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 7; display: flex; gap: 6px; align-items: center; background: #1e222d; border: 1px solid #2a2e39; border-radius: 6px; padding: 4px 8px; white-space: nowrap; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); }
+  #replayBar[hidden] { display: none; } #replayBar button { background: none; border: 0; color: #d1d4dc; font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+  #replayBar button:hover { background: #2a2e39; } #rpInfo { color: #787b86; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #main.picking { cursor: col-resize; }
+  #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; flex-direction: column; gap: 8px; }
+  .toast { background: #1e222d; border: 1px solid #ff9800; border-radius: 6px; padding: 10px 14px; min-width: 220px; box-shadow: 0 4px 16px #0008; }
+  .toast b { color: #ff9800; } .toast button { float: right; background: none; border: 0; color: #787b86; cursor: pointer; font-size: 14px; }
+  #tgBtn { float: right; background: none; border: 1px solid #2a2e39; border-radius: 4px; color: #787b86; font-size: 11px; cursor: pointer; padding: 1px 6px; }
+  #watch { display: flex; flex-direction: column; } #credit { margin-top: auto; padding: 8px 12px; color: #4c525e; font-size: 10px; } #credit a { color: inherit; }
+  #watch h4 { margin: 0; padding: 8px 12px; font-size: 12px; color: #787b86; font-weight: 500; }
+  .row .once { cursor: pointer; color: #787b86; } .row .once:hover { color: #d1d4dc; }
+  .row { display: grid; grid-template-columns: 1fr auto auto 16px; gap: 8px; padding: 6px 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .row:hover { background: #1e222d; } .row.on { background: #2a2e39; }
+  .row button, #star { background: none; border: 0; color: #787b86; cursor: pointer; padding: 0; font-size: 14px; }
+  .row button { visibility: hidden; } .row:hover button { visibility: visible; } .row button:hover { color: #ef5350; }
+  #star.on { color: #ffeb3b; }
+  #alertMenu { position: relative; } #alertMenu summary { list-style: none; }
+  #alertMenu .amenu { position: absolute; z-index: 10; top: 32px; left: 0; background: #1e222d; border: 1px solid #2a2e39; border-radius: 4px; padding: 6px; display: flex; flex-direction: column; white-space: nowrap; }
+  #alertMenu .amenu button { background: none; border: 0; color: #d1d4dc; text-align: left; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+  #alertMenu .amenu button:hover { background: #2a2e39; } #alertMenu .amenu b { color: #787b86; font-weight: 500; font-size: 11px; padding: 8px 10px 2px; }
+  #ind { position: relative; } #ind summary { white-space: nowrap; cursor: pointer; list-style: none; padding: 4px 8px; border: 1px solid #2a2e39; border-radius: 4px; background: #1e222d; }
+  #ind .menu { position: absolute; z-index: 10; top: 32px; left: 0; background: #1e222d; border: 1px solid #2a2e39; border-radius: 4px; padding: 10px 14px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 14px; white-space: nowrap; }
+  #ind .menu b, #ind .menu label:has([data-k=vol]), #ind .menu label:has([data-k=sig]), #ind .menu label:has([value=none]) { grid-column: 1 / -1; }
+  #ind .menu input[type=number] { padding: 2px 4px; }
+  #ind .menu b { color: #787b86; font-weight: 500; font-size: 11px; margin-top: 6px; }
+  #tools { width: 40px; overflow-y: auto; flex-shrink: 0; border-right: 1px solid #2a2e39; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; }
+  #tools button { background: none; border: 0; color: #d1d4dc; font-size: 16px; height: 32px; border-radius: 4px; cursor: pointer; }
+  #tools button:hover { background: #1e222d; } #tools button.on { background: #2a2e39; color: #2962ff; }
+  #dcol { width: 30px; height: 28px; margin: 2px auto; padding: 0; border: 0; background: none; cursor: pointer; }
+  #draw { position: absolute; left: 0; top: 0; height: 100%; overflow: hidden; z-index: 5; pointer-events: none; }
+  #draw.active { pointer-events: all; cursor: crosshair; } #draw g { pointer-events: stroke; cursor: move; } #draw circle { pointer-events: all; cursor: grab; }
+  #legend { position: absolute; left: 12px; top: 4px; z-index: 2; pointer-events: none; }
+  #legend b:nth-of-type(1) { color: #2962ff; } #legend b:nth-of-type(2) { color: #ffeb3b; }
+</style>
+</head>
+<body>
+<header>
+  <button id="star" title="Add to watchlist">☆</button>
+  <input id="sym" value="BTCEUR" size="12" list="pairs" placeholder="Pair, e.g. ETHEUR"><datalist id="pairs"></datalist>
+  <select id="tf">
+    <option>1m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option><option>1d</option>
+  </select>
+  <button id="replayBtn" title="Replay: pick a bar, then play the chart forward from there">⏪ Replay</button>
+  <details id="alertMenu"><summary id="alertBtn" title="Add an alert for this pair">⏰ Alert ▾</summary><div class="amenu">
+    <button data-a="price">Price crosses…</button>
+    <b>SIGNALS ON THIS TIMEFRAME</b>
+    <button data-a="rsiSig">RSI Buy/Sell signal</button>
+    <button data-a="rsiLvl">RSI crosses its levels</button>
+    <button data-a="macd">MACD crosses signal</button>
+    <button data-a="sup">Supertrend flip</button>
+  </div></details>
+  <button id="tzBtn" title="Chart times: click to switch between UTC and your local time"></button>
+  <details id="ind"><summary>Indicators ▾</summary><div class="menu">
+    <b>ON THE CHART</b>
+    <label><input type="checkbox" data-k="vol"> Volume</label>
+    <label><input type="checkbox" data-k="sig"> Buy/Sell signals</label>
+    <label><input type="checkbox" data-k="e1"> EMA</label> <input type="number" data-n="e1Len" min="1" step="any" style="width:3em">
+    <label><input type="checkbox" data-k="e2"> EMA</label> <input type="number" data-n="e2Len" min="1" step="any" style="width:3em">
+    <label><input type="checkbox" data-k="e3"> EMA</label> <input type="number" data-n="e3Len" min="1" step="any" style="width:3em">
+    <label><input type="checkbox" data-k="bb"> Bollinger Bands</label> <span>length <input type="number" data-n="bbLen" min="1" step="any" style="width:3em"> std dev <input type="number" data-n="bbMult" min="1" step="any" style="width:3em"></span>
+    <label><input type="checkbox" data-k="sma"> SMA</label> <input type="number" data-n="smaLen" min="1" step="any" style="width:3em">
+    <label><input type="checkbox" data-k="vwap"> VWAP (daily)</label> <span></span>
+    <label><input type="checkbox" data-k="sup"> Supertrend</label> <span>ATR <input type="number" data-n="supLen" min="1" step="any" style="width:3em"> factor <input type="number" data-n="supMult" min="1" step="any" style="width:3em"> <label><input type="checkbox" data-k="supLabels"> Buy/Sell</label></span>
+    <b>LOWER PANE</b>
+    <label><input type="radio" name="pane" value="rsi"> Dual RSI</label> <span>RSI <input type="number" data-n="rsiLen" min="1" step="any" style="width:3em"> signal <input type="number" data-n="rsiSig" min="1" step="any" style="width:3em"> levels <input type="number" data-n="rsiLo" min="1" step="any" style="width:3em"> <input type="number" data-n="rsiHi" min="1" step="any" style="width:3em"></span>
+    <label><input type="radio" name="pane" value="macd"> MACD</label> <span>fast <input type="number" data-n="macdFast" min="1" step="any" style="width:3em"> slow <input type="number" data-n="macdSlow" min="1" step="any" style="width:3em"> signal <input type="number" data-n="macdSig" min="1" step="any" style="width:3em"></span>
+    <label><input type="radio" name="pane" value="stoch"> Stoch RSI</label> <span>RSI <input type="number" data-n="stochRsi" min="1" step="any" style="width:3em"> stoch <input type="number" data-n="stochLen" min="1" step="any" style="width:3em"> K <input type="number" data-n="stochK" min="1" step="any" style="width:3em"> D <input type="number" data-n="stochD" min="1" step="any" style="width:3em"></span>
+    <label><input type="radio" name="pane" value="atr"> ATR</label> <input type="number" data-n="atrLen" min="1" step="any" style="width:3em">
+    <label><input type="radio" name="pane" value="obv"> OBV</label> <span></span>
+    <label><input type="radio" name="pane" value="none"> None</label>
+  </div></details>
+  <span id="price"></span>
+  <span id="ohlc"></span>
+  <span id="status"></span>
+</header>
+<div id="wrap">
+<nav id="tools">
+  <button data-tool="cursor" class="on" title="Cursor (Esc)">↖</button>
+  <button data-tool="trend" title="Trend line">╱</button>
+  <button data-tool="ray" title="Ray (extends to the right)">↗</button>
+  <button data-tool="hline" title="Horizontal line">—</button>
+  <button data-tool="vline" title="Vertical line">│</button>
+  <button data-tool="rect" title="Rectangle">▭</button>
+  <button data-tool="fib" title="Fibonacci retracement" style="font-size:12px">Fib</button>
+  <button data-tool="measure" title="Measure price / time range">↕</button>
+  <button data-tool="text" title="Text (double-click to edit)" style="font-family:serif">T</button>
+  <input type="color" id="dcol" value="#2962ff" title="Drawing colour: changes the selected drawing and new ones">
+  <button id="clear" title="Remove all drawings on this pair">🗑</button>
+</nav>
+<div id="charts">
+<div id="main"><div id="quote"><div id="bidBox"><span id="bid">–</span><small>SELL</small></div><span id="spread"></span><div id="askBox"><span id="ask">–</span><small>BUY</small></div></div><svg id="draw"></svg>
+<div id="replayBar" hidden>
+  <button id="rpPlay" title="Play / pause">▶</button>
+  <button id="rpStep" title="Forward one bar">⏭</button>
+  <select id="rpSpeed" title="Speed"><option value="1000">1 bar/s</option><option value="333">3 bars/s</option><option value="100">10 bars/s</option></select>
+  <span id="rpInfo"></span>
+  <button id="rpPick" title="Pick a new start bar">✂</button>
+  <button id="rpExit" title="Exit replay (back to live)">✕</button>
+</div></div>
+<div id="rsi"><div id="legend"><span id="lname"></span> &nbsp; <b id="l1"></b> <b id="l2"></b></div></div>
+</div>
+<aside id="watch"><h4>WATCHLIST</h4><div id="wl"></div><h4>ALERTS <button id="tgBtn" title="Also send alerts to your phone via a Telegram bot"></button></h4><div id="al"></div><small id="credit">Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts™</small></aside>
+<div id="toasts"></div>
+</div>
+
+<script>
+const opts = {
+  layout: { background: { color: '#131722' }, textColor: '#d1d4dc', attributionLogo: false },
+  grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
+  timeScale: { timeVisible: true, borderColor: '#2a2e39' },
+  rightPriceScale: { borderColor: '#2a2e39' },
+  autoSize: true,
+};
+const main = LightweightCharts.createChart(document.getElementById('main'), opts);
+const rsiChart = LightweightCharts.createChart(document.getElementById('rsi'), opts);
+const candles = main.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', wickUpColor: '#26a69a', wickDownColor: '#ef5350', borderVisible: false });
+const fastS = rsiChart.addLineSeries({ color: '#2962ff', lineWidth: 2 });
+const slowS = rsiChart.addLineSeries({ color: '#ffeb3b', lineWidth: 2 });
+const [hiLine, , loLine] = [['#ef5350', 70], ['#787b86', 50], ['#26a69a', 30]].map(([c, p]) =>
+  fastS.createPriceLine({ price: p, color: c, lineStyle: 2, axisLabelVisible: false }));
+
+// time zone: the charts keep UTC timestamps, only the labels change
+let tzLocal = false;
+try { tzLocal = localStorage.getItem('tz') === 'local'; } catch {}
+const tzOpt = () => tzLocal ? {} : { timeZone: 'UTC' };
+const fmtTime = t => new Date(t * 1000).toLocaleString(undefined, { ...tzOpt(), dateStyle: 'medium', timeStyle: 'short' });
+function tickFmt(t, type) {
+  const d = new Date(t * 1000), o = tzOpt();
+  const hm = d.toLocaleTimeString(undefined, { ...o, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (type >= 3 || hm !== '00:00') return hm;   // a UTC day mark that isn't local midnight shows its local time
+  return d.toLocaleDateString(undefined, { ...o, ...[{ year: 'numeric' }, { month: 'short' }, { day: 'numeric' }][type] });
+}
+function applyTz() {
+  const b = document.getElementById('tzBtn');
+  b.textContent = tzLocal ? '🕒 Local' : '🕒 UTC';
+  b.title = tzLocal ? `Times in your local zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}); click for UTC` : 'Times in UTC; click for your local time';
+  for (const c of [main, rsiChart]) c.applyOptions({ localization: { timeFormatter: fmtTime }, timeScale: { tickMarkFormatter: tickFmt } });
+}
+document.getElementById('tzBtn').onclick = () => {
+  tzLocal = !tzLocal;
+  try { localStorage.setItem('tz', tzLocal ? 'local' : 'utc'); } catch {}
+  applyTz();
+};
+applyTz();
+
+// volume: own scale squeezed into the bottom 20% of the price pane
+const volS = main.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+main.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+main.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.2 } });
+
+const thin = c => ({ color: c, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const emaS = { e1: main.addLineSeries(thin('#f7a600')), e2: main.addLineSeries(thin('#ab47bc')), e3: main.addLineSeries(thin('#00bcd4')) };
+const bbS = [main.addLineSeries(thin('#2196f3')), main.addLineSeries(thin('#ff6d00')), main.addLineSeries(thin('#2196f3'))];
+const macdH = rsiChart.addHistogramSeries({ lastValueVisible: false, priceLineVisible: false });
+const macdL = rsiChart.addLineSeries({ color: '#2962ff', lineWidth: 2 });
+const macdS = rsiChart.addLineSeries({ color: '#ffeb3b', lineWidth: 2 });
+const smaS = main.addLineSeries(thin('#e91e63')), vwapS = main.addLineSeries(thin('#ffffff')), supS = main.addLineSeries({ ...thin('#26a69a'), lineWidth: 2 });
+const stK = rsiChart.addLineSeries({ color: '#2962ff', lineWidth: 2 }), stD = rsiChart.addLineSeries({ color: '#ffeb3b', lineWidth: 2 });
+[80, 20].forEach(p => stK.createPriceLine({ price: p, color: '#787b86', lineStyle: 2, axisLabelVisible: false }));
+const atrS = rsiChart.addLineSeries({ color: '#2962ff', lineWidth: 2 });
+const obvS = rsiChart.addLineSeries({ color: '#2962ff', lineWidth: 2, priceFormat: { type: 'volume' } });
+const PANES = { rsi: [fastS, slowS], macd: [macdH, macdL, macdS], stoch: [stK, stD], atr: [atrS], obv: [obvS] };
+
+// indicator choices, kept in this browser
+const DEFAULTS = { vol: true, sig: true, e1: false, e2: false, e3: false, bb: false, pane: 'rsi',
+  e1Len: 20, e2Len: 50, e3Len: 200, bbLen: 20, bbMult: 2, rsiLen: 14, rsiSig: 25, rsiLo: 30, rsiHi: 70, macdFast: 12, macdSlow: 26, macdSig: 9,
+  sma: false, smaLen: 50, vwap: false, sup: false, supLabels: true, supLen: 10, supMult: 3, stochRsi: 14, stochLen: 14, stochK: 3, stochD: 3, atrLen: 14 };
+const show = { ...DEFAULTS };
+try { Object.assign(show, JSON.parse(localStorage.getItem('ind'))); } catch {}
+
+// keep both panes scrolled together
+let syncing = false;
+for (const [a, b] of [[main, rsiChart], [rsiChart, main]])
+  a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
+  });
+
+// Wilder RSI
+function rsi(closes, n) {
+  const out = Array(closes.length).fill(null);
+  let g = 0, l = 0;
+  for (let i = 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= n) { g += up / n; l += dn / n; if (i < n) continue; }
+    else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return out;
+}
+function bollinger(closes, n, k) {
+  return closes.map((_, i) => {
+    if (i < n - 1) return null;
+    const w = closes.slice(i - n + 1, i + 1), m = w.reduce((a, b) => a + b) / n;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / n);
+    return [m + k * sd, m, m - k * sd];
+  });
+}
+function ema(vals, n) {
+  const k = 2 / (n + 1), out = []; let prev = null;
+  for (const v of vals) { if (v == null) { out.push(null); continue; } prev = prev == null ? v : v * k + prev * (1 - k); out.push(prev); }
+  return out;
+}
+
+function sma(vals, n) {   // ponytail: O(bars × n) window sum, fine for a few thousand bars
+  return vals.map((_, i) => {
+    if (i < n - 1) return null;
+    const w = vals.slice(i - n + 1, i + 1);
+    return w.some(v => v == null) ? null : w.reduce((a, b) => a + b) / n;
+  });
+}
+// Wilder ATR
+function atr(bs, n) {
+  const out = Array(bs.length).fill(null); let a = 0;
+  bs.forEach((b, i) => {
+    const pc = bs[i - 1]?.close ?? b.close, tr = Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc));
+    if (i < n) { a += tr / n; if (i === n - 1) out[i] = a; } else out[i] = a = (a * (n - 1) + tr) / n;
+  });
+  return out;
+}
+function supertrend(bs, n, m) {
+  const a = atr(bs, n), out = Array(bs.length).fill(null);
+  let fu, fl, up = true;
+  bs.forEach((b, i) => {
+    if (a[i] == null) return;
+    const mid = (b.high + b.low) / 2, ub = mid + m * a[i], lb = mid - m * a[i], pc = bs[i - 1]?.close ?? b.close;
+    fu = fu == null || ub < fu || pc > fu ? ub : fu;
+    fl = fl == null || lb > fl || pc < fl ? lb : fl;
+    up = up ? b.close >= fl : b.close > fu;
+    out[i] = { value: up ? fl : fu, color: up ? '#26a69a' : '#ef5350' };
+  });
+  return out;
+}
+function vwap(bs) {   // resets at 00:00 UTC, like TradingView's session anchor
+  let day, pv = 0, v = 0;
+  return bs.map(b => {
+    const d = Math.floor(b.time / 86400);
+    if (d !== day) { day = d; pv = 0; v = 0; }
+    pv += (b.high + b.low + b.close) / 3 * b.volume; v += b.volume;
+    return v ? pv / v : null;
+  });
+}
+function stochRsi(closes, rn, sn, kn, dn) {
+  const r = rsi(closes, rn), st = r.map((v, i) => {
+    if (v == null || i < sn - 1) return null;
+    const w = r.slice(i - sn + 1, i + 1);
+    if (w.some(x => x == null)) return null;
+    const lo = Math.min(...w), hi = Math.max(...w);
+    return hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
+  });
+  const k = sma(st, kn);
+  return [k, sma(k, dn)];
+}
+
+let bars = [], ws, bookWs, tickWs, hovered = null;
+let replay = null, picking = false, loadingOlder = false, noMoreHistory = false;   // {all: every bar, idx: bars shown, timer} while replaying
+
+
+// O H L C of one bar, change vs the bar before it (TradingView style)
+function showOhlc(bar) {
+  if (!bar) return;
+  const i = bars.findIndex(b => b.time === bar.time), prev = bars[i - 1]?.close ?? bar.open;
+  const d = bar.close - prev, up = d >= 0, sign = up ? '+' : '';
+  const f = fmtP;
+  const el = document.getElementById('ohlc');
+  el.className = up ? 'up' : 'down';
+  el.innerHTML = `<i>O</i>${f(bar.open)}<i>H</i>${f(bar.high)}<i>L</i>${f(bar.low)}<i>C</i>${f(bar.close)} ${sign}${f(d)} (${sign}${(d / prev * 100).toFixed(2)}%)`;
+}
+main.subscribeCrosshairMove(p => {
+  hovered = p.time ? p.seriesData.get(candles) : null;
+  showOhlc(hovered || bars.at(-1));
+});
+function render() {
+  const closes = bars.map(b => b.close);
+  const fast = rsi(closes, show.rsiLen), slow = ema(fast, show.rsiSig);
+  const line = arr => arr.map((v, i) => v == null ? { time: bars[i].time } : { time: bars[i].time, value: v });
+  candles.setData(bars);
+  fastS.setData(line(fast));
+  slowS.setData(line(slow));
+  volS.setData(bars.map(b => ({ time: b.time, value: b.volume, color: b.close >= b.open ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)' })));
+  for (const [k, s] of Object.entries(emaS)) { const len = show[k + 'Len']; s.setData(line(ema(closes, len).map((v, i) => i < len - 1 ? null : v))); }
+  const bb = bollinger(closes, show.bbLen, show.bbMult);
+  bbS.forEach((s, j) => s.setData(line(bb.map(v => v?.[j] ?? null))));
+  const ef = ema(closes, show.macdFast), es = ema(closes, show.macdSlow), macd = ef.map((v, i) => i < show.macdSlow - 1 ? null : v - es[i]), sig = ema(macd, show.macdSig);
+  macdL.setData(line(macd));
+  macdS.setData(line(sig));
+  macdH.setData(bars.map((b, i) => macd[i] == null ? { time: b.time } : { time: b.time, value: macd[i] - sig[i], color: macd[i] >= sig[i] ? 'rgba(38,166,154,.6)' : 'rgba(239,83,80,.6)' }));
+  smaS.setData(line(sma(closes, show.smaLen)));
+  vwapS.setData(line(vwap(bars)));
+  const sup = supertrend(bars, show.supLen, show.supMult);   // a trend flip bar is left blank, so the line breaks like TradingView's
+  supS.setData(sup.map((p, i) => p && p.color === sup[i - 1]?.color ? { time: bars[i].time, ...p } : { time: bars[i].time }));
+  const [k, d] = stochRsi(closes, show.stochRsi, show.stochLen, show.stochK, show.stochD);
+  stK.setData(line(k)); stD.setData(line(d));
+  const at = atr(bars, show.atrLen); atrS.setData(line(at));
+  let o = 0; const obv = bars.map((b, i) => o += i && b.close > bars[i - 1].close ? b.volume : i && b.close < bars[i - 1].close ? -b.volume : 0);
+  obvS.setData(line(obv));
+
+  // Signals: fast RSI crosses its signal line. Buy only below 50, sell only above 50.
+  const markers = [];
+  for (let i = 1; i < bars.length; i++) {
+    if (fast[i - 1] == null || slow[i - 1] == null) continue;
+    const up = fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
+    const dn = fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
+    if (up && fast[i] < 50) markers.push({ time: bars[i].time, position: 'belowBar', color: '#26a69a', shape: 'arrowUp', text: 'Buy' });
+    if (dn && fast[i] > 50) markers.push({ time: bars[i].time, position: 'aboveBar', color: '#ef5350', shape: 'arrowDown', text: 'Sell' });
+  }
+  const stMarks = !show.sup || !show.supLabels ? [] : sup.flatMap((p, i) => !p || !sup[i - 1] || p.color === sup[i - 1].color ? [] :
+    p.color === '#26a69a' ? [{ time: bars[i].time, position: 'belowBar', color: '#26a69a', shape: 'square', text: 'Buy' }]
+                          : [{ time: bars[i].time, position: 'aboveBar', color: '#ef5350', shape: 'square', text: 'Sell' }]);
+  candles.setMarkers((show.sig ? markers : []).concat(stMarks).sort((a, b) => a.time - b.time));
+  if (!hovered) showOhlc(bars.at(-1));
+
+  const [a, b = []] = { macd: [macd, sig], stoch: [k, d], atr: [at], obv: [obv] }[show.pane] || [fast, slow];
+  const fmt = v => v == null ? '' : show.pane === 'obv' ? Math.round(v).toLocaleString() : v.toFixed(2);
+  document.getElementById('l1').textContent = fmt(a.at(-1));
+  document.getElementById('l2').textContent = fmt(b.at(-1));
+}
+
+function applyInd() {
+  volS.applyOptions({ visible: show.vol });
+  for (const [k, s] of Object.entries(emaS)) s.applyOptions({ visible: show[k] });
+  bbS.forEach(s => s.applyOptions({ visible: show.bb }));
+  smaS.applyOptions({ visible: show.sma }); vwapS.applyOptions({ visible: show.vwap }); supS.applyOptions({ visible: show.sup });
+  for (const [p, ss] of Object.entries(PANES)) ss.forEach(s => s.applyOptions({ visible: show.pane === p }));
+  document.getElementById('rsi').style.display = show.pane === 'none' ? 'none' : '';
+  document.getElementById('lname').textContent = {
+    macd: `MACD ${show.macdFast} ${show.macdSlow} ${show.macdSig}`,
+    stoch: `Stoch RSI ${show.stochK} ${show.stochD} ${show.stochRsi} ${show.stochLen}`,
+    atr: `ATR ${show.atrLen}`, obv: 'OBV',
+  }[show.pane] || `Dual RSI ${show.rsiLen} / signal ${show.rsiSig} · ${show.rsiLo} ${show.rsiHi}`;
+  hiLine.applyOptions({ price: show.rsiHi }); loLine.applyOptions({ price: show.rsiLo });
+  try { localStorage.setItem('ind', JSON.stringify(show)); } catch {}
+  if (bars.length) render();
+}
+const menu = document.querySelector('#ind .menu');
+menu.querySelectorAll('[data-k]').forEach(c => c.checked = show[c.dataset.k]);
+menu.querySelector(`[value="${show.pane}"]`).checked = true;
+menu.querySelectorAll('[data-n]').forEach(i => i.value = show[i.dataset.n]);
+menu.onchange = e => {
+  const t = e.target;
+  if (t.name === 'pane') show.pane = t.value;
+  else if (t.dataset.k) show[t.dataset.k] = t.checked;
+  else if (t.dataset.n) {
+    const v = +t.value;
+    if (v > 0 && v <= 1000) show[t.dataset.n] = v;   // ignore blanks / nonsense, keep the old value
+    t.value = show[t.dataset.n];
+  }
+  applyInd();
+};
+applyInd();
+// close the menu when clicking elsewhere
+document.addEventListener('click', e => { for (const id of ['ind', 'alertMenu']) if (!e.target.closest('#' + id)) document.getElementById(id).open = false; });
+
+const toBar = k => ({ time: k[0] / 1000, open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
+
+// price decimals for the pair: 2 for BTC, 4 for XRP, up to 8 for very cheap coins
+let dec = 2;
+const fmtP = v => (+v).toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+function setPrecision(p) {
+  dec = p > 0 ? Math.max(2, Math.min(8, 4 - Math.floor(Math.log10(p)))) : 2;
+  const priceFormat = { type: 'price', precision: dec, minMove: 10 ** -dec };
+  for (const s of [candles, ...Object.values(emaS), ...bbS, smaS, vwapS, supS]) s.applyOptions({ priceFormat });
+}
+
+async function load() {
+  const sym = document.getElementById('sym').value.trim().toUpperCase(), tf = document.getElementById('tf').value;
+  const status = document.getElementById('status');
+  exitReplay(false);
+  noMoreHistory = false;
+  ws?.close(); bookWs?.close(); tickWs?.close();
+  document.getElementById('price').textContent = '';
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=500`);
+    if (!r.ok) throw new Error((await r.json()).msg || r.status);
+    bars = (await r.json()).map(toBar);
+    setPrecision(bars.at(-1)?.close);
+    render();
+    main.timeScale().fitContent();
+    for (const c of [main, rsiChart]) c.priceScale('right').applyOptions({ autoScale: true });   // undo any manual price-axis drag from the last pair
+    status.textContent = `${sym} · ${tf} · Binance`;
+    drawKey = 'draw:' + sym; selected = pending = null;
+    drawAlertLines();
+    try { drawings = JSON.parse(localStorage.getItem(drawKey)) || []; } catch { drawings = []; }
+  } catch (e) { status.textContent = 'Error: ' + e.message; return; }
+
+  ws = new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@kline_${tf}`);
+  ws.onmessage = e => {
+    const k = JSON.parse(e.data).k;
+    const b = toBar([k.t, k.o, k.h, k.l, k.c, k.v]);
+    const arr = replay ? replay.all : bars;   // in replay, live bars queue up off-screen
+    if (arr.at(-1).time === b.time) arr[arr.length - 1] = b; else arr.push(b);
+    if (!replay) render();
+  };
+
+  // best bid/ask: SELL box = bid, BUY box = ask
+  bookWs = new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@bookTicker`);
+  bookWs.onmessage = e => {
+    const { b, a } = JSON.parse(e.data), fmt = fmtP;
+    document.getElementById('bid').textContent = fmt(b);
+    document.getElementById('ask').textContent = fmt(a);
+    document.getElementById('spread').textContent = fmt(a - b);
+  };
+
+  // 24h change, pushed by Binance every second
+  tickWs = new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@ticker`);
+  tickWs.onmessage = e => {
+    const t = JSON.parse(e.data), up = +t.p >= 0, sign = up ? '+' : '';
+    const fmt = fmtP;
+    const el = document.getElementById('price');
+    el.textContent = `${fmt(t.c)}  ${sign}${fmt(t.p)} (${sign}${(+t.P).toFixed(2)}%) 24h`;
+    el.className = up ? 'up' : 'down';
+  };
+}
+document.getElementById('sym').onchange = () => { load(); drawWatch(); };
+document.getElementById('tf').onchange = load;
+load();
+
+// ---- Drawings: stored as {t: time, p: price} so they survive zoom, scroll and timeframe changes ----
+// ponytail: time<->x assumes evenly spaced bars (true for 24/7 crypto); trading-hours gaps would need a lookup.
+const svg = document.getElementById('draw');
+let tool = 'cursor', drawings = [], pending = null, selected = null, drawKey = '', drawColor;
+const step = () => bars.length > 1 ? bars[1].time - bars[0].time : 60;
+const toPt = (x, y) => ({ t: bars[0].time + main.timeScale().coordinateToLogical(x) * step(), p: candles.coordinateToPrice(y) });
+const toXY = pt => [main.timeScale().logicalToCoordinate((pt.t - bars[0].time) / step()), candles.priceToCoordinate(pt.p)];
+const saveDrawings = () => { try { localStorage.setItem(drawKey, JSON.stringify(drawings)); } catch {} };
+
+const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const FIB_COL = ['#787b86', '#ef5350', '#ff9800', '#4caf50', '#26a69a', '#00bcd4', '#787b86'];
+const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+function shape(d, i) {
+  const [x1, y1] = toXY(d.a), [x2, y2] = d.b ? toXY(d.b) : [x1, y1];
+  if ([x1, y1, x2, y2].includes(null)) return '';
+  const sel = i === selected, col = d.color || '#2962ff', w = svg.clientWidth;  // selected = thicker + handles
+  const f = v => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const txt = (x, y, t, c, anchor = 'start') => `<text x="${x}" y="${y}" fill="${c}" font-size="11" text-anchor="${anchor}" style="pointer-events:none">${t}</text>`;
+  let lines = [], extra = '';   // lines: [x1, y1, x2, y2, colour, dashed]
+  const l = Math.min(x1, x2), t = Math.min(y1, y2), rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
+  switch (d.type) {
+    case 'hline': lines = [[0, y1, w, y1]]; extra = txt(4, y1 - 4, f(d.a.p), col); break;
+    case 'vline': lines = [[x1, 0, x1, svg.clientHeight]]; break;
+    case 'trend': lines = [[x1, y1, x2, y2]]; break;
+    case 'ray': {   // through b, on to the chart edge
+      const xe = x2 >= x1 ? w : 0;
+      lines = [[x1, y1, x2 === x1 ? x2 : xe, x2 === x1 ? y2 : y1 + (y2 - y1) / (x2 - x1) * (xe - x1)]]; break;
+    }
+    case 'rect': case 'measure': {
+      const up = d.b.p >= d.a.p, m = d.type === 'measure';
+      const c = m && !d.color ? (up ? '#26a69a' : '#ef5350') : col;
+      lines = [[l, t, l + rw, t, c], [l + rw, t, l + rw, t + rh, c], [l + rw, t + rh, l, t + rh, c], [l, t + rh, l, t, c]];
+      extra = `<rect x="${l}" y="${t}" width="${rw}" height="${rh}" fill="${c}" fill-opacity=".15" style="pointer-events:none"/>`;
+      if (m) {
+        const dp = d.b.p - d.a.p, n = Math.round((d.b.t - d.a.t) / step());
+        extra += txt(l + rw / 2, t + rh + 14, `${dp >= 0 ? '+' : ''}${f(dp)} (${dp >= 0 ? '+' : ''}${(dp / d.a.p * 100).toFixed(2)}%) · ${n} bars`, c, 'middle');
+      }
+      break;
+    }
+    case 'fib':     // TradingView convention: 1 at the first click, 0 at the second
+      lines = [[x1, y1, x2, y2, '#787b86', true]];
+      FIB.forEach((lv, j) => {
+        const p = d.b.p + (d.a.p - d.b.p) * lv, y = candles.priceToCoordinate(p);
+        if (y == null) return;
+        const fc = d.color || FIB_COL[j];   // own colour overrides the default rainbow
+        lines.push([l, y, l + rw, y, fc]);
+        extra += txt(l + 4, y - 3, `${lv} (${f(p)})`, fc);
+      });
+      break;
+    case 'text':
+      extra = `<text x="${x1}" y="${y1}" fill="${col}" font-size="14" font-weight="${sel ? 700 : 400}" style="pointer-events:all">${esc(d.text)}</text>`; break;
+  }
+  const ln = ([a, b, c, e], stroke, width, dash) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="${stroke}" stroke-width="${width}"${dash ? ' stroke-dasharray="4 4"' : ''}/>`;
+  const hit = lines.map(L => ln(L, 'transparent', 10)).join('');
+  const vis = lines.map(L => ln(L, L[4] || col, (d.type === 'fib' ? 1 : 2) + (sel ? 1 : 0), L[5])).join('');
+  // end handles on the selected drawing: drag them to reshape
+  const handles = sel && d.b ? [['a', x1, y1], ['b', x2, y2]].map(([h, x, y]) =>
+    `<circle data-h="${h}" cx="${x}" cy="${y}" r="5" fill="#131722" stroke="#ffeb3b" stroke-width="2"/>`).join('') : '';
+  return `<g data-i="${i}">${extra}${hit}${vis}${handles}</g>`;
+}
+// ponytail: repaints every frame (cheap for a few shapes); also catches price-scale drags that have no event.
+(function paint() {
+  requestAnimationFrame(paint);
+  if (!bars.length) return;
+  svg.style.width = main.timeScale().width() + 'px';  // plot area only, not the price scale
+  svg.innerHTML = [...drawings, ...(pending ? [pending] : [])].map(shape).join('');
+})();
+
+function setTool(t) {
+  tool = t; pending = null;
+  document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  svg.classList.toggle('active', t !== 'cursor');
+}
+document.querySelectorAll('#tools [data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+document.getElementById('clear').onclick = () => {
+  if (drawings.length && confirm(`Remove all ${drawings.length} drawings on this pair?`)) { drawings = []; selected = null; saveDrawings(); }
+};
+const evPt = e => { const r = svg.getBoundingClientRect(); return toPt(e.clientX - r.left, e.clientY - r.top); };
+svg.addEventListener('mousedown', e => {
+  if (tool === 'cursor') {
+    const g = e.target.closest('[data-i]');
+    selected = g ? +g.dataset.i : null;
+    if (g) dcol.value = drawings[selected].color || '#2962ff';
+    if (g) { drag = { i: selected, h: e.target.dataset.h, start: evPt(e), orig: structuredClone(drawings[selected]) }; e.preventDefault(); }
+    return;
+  }
+  const pt = evPt(e);
+  if (pt.p == null) return;
+  if (['hline', 'vline', 'text'].includes(tool)) {   // one-click tools
+    const d = { type: tool, a: pt, color: drawColor };
+    if (tool === 'text' && !(d.text = prompt('Text:'))) return setTool('cursor');
+    drawings.push(d); saveDrawings(); setTool('cursor');
+  }
+  else if (!pending) pending = { type: tool, a: pt, b: pt, color: drawColor };       // first click
+  else { pending.b = pt; drawings.push(pending); saveDrawings(); setTool('cursor'); }  // second click
+});
+svg.addEventListener('mousemove', e => { if (pending) { const pt = evPt(e); if (pt.p != null) pending.b = pt; } });
+svg.addEventListener('dblclick', e => {
+  const g = e.target.closest('[data-i]'), d = g && drawings[+g.dataset.i];
+  if (d?.type !== 'text') return;
+  const t = prompt('Text:', d.text);
+  if (t) { d.text = t; saveDrawings(); }
+});
+// dragging: a handle moves that end, the body moves the whole drawing
+let drag = null;
+document.addEventListener('mousemove', e => {
+  if (!drag) return;
+  const pt = evPt(e), d = drawings[drag.i];
+  if (pt.p == null) return;
+  if (drag.h) { d[drag.h] = pt; return; }
+  const dt = pt.t - drag.start.t, dp = pt.p - drag.start.p;
+  for (const k of ['a', 'b']) if (drag.orig[k]) d[k] = { t: drag.orig[k].t + dt, p: drag.orig[k].p + dp };
+});
+document.addEventListener('mouseup', () => { if (drag) { saveDrawings(); drag = null; } });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#draw, #dcol')) selected = null; });
+const dcol = document.getElementById('dcol');
+dcol.addEventListener('input', () => {
+  if (selected != null) { drawings[selected].color = dcol.value; saveDrawings(); }
+  else drawColor = dcol.value;
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, select')) return;
+  if (e.key === 'Escape') setTool('cursor');
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected != null) { drawings.splice(selected, 1); selected = null; saveDrawings(); }
+});
+
+// Watchlist: saved in this browser, live prices from one combined Binance stream
+let watch = ['BTCEUR', 'ETHEUR', 'SOLEUR', 'XRPEUR'], watchWs;
+try { watch = JSON.parse(localStorage.getItem('watch')) || watch; } catch {}  // storage can be blocked
+const cur = () => document.getElementById('sym').value.trim().toUpperCase();
+function saveWatch() { try { localStorage.setItem('watch', JSON.stringify(watch)); } catch {} drawWatch(); connectWatch(); }
+function drawWatch() {
+  const wl = document.getElementById('wl');
+  wl.innerHTML = '';
+  for (const s of watch) {
+    const row = document.createElement('div');
+    row.className = 'row' + (s === cur() ? ' on' : '');
+    row.id = 'w-' + s;
+    row.innerHTML = `<span>${s}</span><span class="p"></span><span class="c"></span><button title="Remove">×</button>`;
+    row.onclick = () => { document.getElementById('sym').value = s; load(); drawWatch(); };
+    row.querySelector('button').onclick = e => { e.stopPropagation(); watch = watch.filter(x => x !== s); saveWatch(); };
+    wl.append(row);
+  }
+  const star = document.getElementById('star'), inList = watch.includes(cur());
+  star.textContent = inList ? '★' : '☆';
+  star.className = inList ? 'on' : '';
+}
+function connectWatch() {
+  watchWs?.close();
+  if (!watch.length) return;
+  watchWs = new WebSocket('wss://stream.binance.com:9443/stream?streams=' + watch.map(s => s.toLowerCase() + '@ticker').join('/'));
+  watchWs.onmessage = e => {
+    const t = JSON.parse(e.data).data, row = document.getElementById('w-' + t.s);
+    if (!row) return;
+    row.querySelector('.p').textContent = (+t.c).toLocaleString(undefined, { maximumSignificantDigits: 6 });
+    const c = row.querySelector('.c');
+    c.textContent = `${+t.P >= 0 ? '+' : ''}${(+t.P).toFixed(2)}%`;
+    c.className = 'c ' + (+t.P >= 0 ? 'up' : 'down');
+  };
+}
+document.getElementById('star').onclick = () => {
+  const s = cur();
+  watch = watch.includes(s) ? watch.filter(x => x !== s) : [...watch, s];
+  saveWatch();
+};
+drawWatch(); connectWatch();
+
+// ---- Price alerts: fire once when the price crosses the level, on any pair (not just the open chart) ----
+let alerts = [], alertWs, alertLines = [];
+const lastPx = {};
+try { alerts = JSON.parse(localStorage.getItem('alerts')) || []; } catch {}
+const fmtPx = v => (+v).toLocaleString(undefined, { maximumSignificantDigits: 8 });
+function saveAlerts() { try { localStorage.setItem('alerts', JSON.stringify(alerts)); } catch {} drawAlerts(); connectAlerts(); }
+function drawAlertLines() {
+  alertLines.forEach(l => candles.removePriceLine(l));
+  alertLines = alerts.filter(a => a.sym === cur() && a.price != null).map(a =>
+    candles.createPriceLine({ price: a.price, color: '#ff9800', lineStyle: 2, lineWidth: 1, title: '⏰' }));
+}
+function drawAlerts() {
+  const al = document.getElementById('al');
+  al.innerHTML = alerts.length ? '' : '<div class="row" style="cursor:default;color:#787b86">No alerts</div>';
+  for (const a of alerts) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span>${a.sym}${a.kind ? ' ' + a.tf : ''}</span><span>${a.kind ? SIGNALS[a.kind] : (a.up ? '↑ ' : '↓ ') + fmtPx(a.price)}</span><span class="once" title="${a.once ? 'Only once: removed after it triggers. Click to make it repeat' : 'Repeats: triggers every time the price crosses. Click for only once'}">${a.once ? '1×' : '🔁'}</span><button title="Remove">×</button>`;
+    row.onclick = () => { document.getElementById('sym').value = a.sym; if (a.kind) document.getElementById('tf').value = a.tf; load(); drawWatch(); };
+    row.querySelector('.once').onclick = e => { e.stopPropagation(); a.once = !a.once; saveAlerts(); };
+    row.querySelector('button').onclick = e => { e.stopPropagation(); alerts = alerts.filter(x => x !== a); saveAlerts(); };
+    al.append(row);
+  }
+  drawAlertLines();
+}
+function connectAlerts() {
+  alertWs?.close();
+  const syms = [...new Set(alerts.map(a => a.sym))];
+  if (!syms.length) return;
+  alertWs = new WebSocket('wss://stream.binance.com:9443/stream?streams=' + syms.map(s => s.toLowerCase() + '@miniTicker').join('/'));
+  alertWs.onmessage = e => { const t = JSON.parse(e.data).data; checkAlerts(t.s, +t.c); };
+}
+function checkAlerts(sym, px) {
+  const prev = lastPx[sym];
+  lastPx[sym] = px;
+  if (prev == null) return;
+  const now = Date.now();
+  // crossed either way; a repeating alert then rests a minute so a price wobbling on the level doesn't spam
+  const crossed = alerts.filter(a => a.sym === sym && (prev < a.price) !== (px < a.price));
+  if (!crossed.length) return;
+  crossed.forEach(a => a.up = px < a.price);   // next crossing is the other way
+  const hit = crossed.filter(a => !(now - a.fired < 60000));
+  hit.forEach(a => a.fired = now);
+  alerts = alerts.filter(a => !(a.once && hit.includes(a)));
+  saveAlerts();
+  for (const a of hit) fireAlert(`${a.sym} crossed ${fmtPx(a.price)}`, `Price now ${fmtPx(px)}`);
+}
+function fireAlert(title, body) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<button>×</button><b>⏰ ${title}</b><div>${body}</div><small style="color:#787b86">${new Date().toLocaleTimeString()}</small>`;
+  t.querySelector('button').onclick = () => t.remove();
+  document.getElementById('toasts').append(t);
+  try {   // short beep
+    const ac = new AudioContext(), o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0.2, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.8);
+    o.start(); o.stop(ac.currentTime + 0.8);
+  } catch {}
+  if (window.Notification?.permission === 'granted') new Notification('⏰ ' + title, { body });
+  if (tg.chat) tgSend(`⏰ ${title}\n${body}`).catch(err => t.append(Object.assign(document.createElement('div'), { textContent: '📱 Telegram failed: ' + err.message, style: 'color:#ef5350' })));
+}
+
+// ---- Telegram: alerts also go to your phone through your own bot ----
+let tg = {};
+try { tg = JSON.parse(localStorage.getItem('tg')) || {}; } catch {}
+async function tgApi(method, params = {}) {
+  // form body = a "simple" request, so the browser skips the CORS preflight Telegram doesn't answer
+  const r = await fetch(`https://api.telegram.org/bot${tg.token}/${method}`, { method: 'POST', body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
+  return j.result;
+}
+const tgSend = text => tgApi('sendMessage', { chat_id: tg.chat, text });
+function drawTg() {
+  const b = document.getElementById('tgBtn');
+  b.textContent = tg.chat ? '📱 Telegram on' : '📱 Telegram';
+  b.style.color = tg.chat ? '#26a69a' : '';
+}
+document.getElementById('tgBtn').onclick = async () => {
+  const token = prompt('Telegram alerts\n\n1. In Telegram, open @BotFather and send /newbot, then follow its steps.\n2. Paste the token it gives you below.\n\nLeave empty to turn Telegram alerts off.', tg.token || '');
+  if (token == null) return;
+  const save = () => { try { localStorage.setItem('tg', JSON.stringify(tg)); } catch {} drawTg(); };
+  if (!token.trim()) { tg = {}; save(); return; }
+  tg = { token: token.trim() };
+  alert('Now open your new bot in Telegram, press Start (or send it any message), then click OK here.');
+  try {
+    const msg = (await tgApi('getUpdates')).map(u => u.message || u.my_chat_member).filter(Boolean).at(-1);
+    if (!msg) throw new Error('no message found. Send your bot a message in Telegram and click 📱 Telegram again.');
+    tg.chat = msg.chat.id;
+    await tgSend('✅ Price alerts from your chart will arrive here.');
+    save();
+    alert('Done. A test message was sent to your Telegram.');
+  } catch (err) { tg = {}; save(); alert('Telegram setup failed: ' + err.message); }
+};
+drawTg();
+document.querySelector('#alertMenu .amenu').onclick = e => {
+  const kind = e.target.dataset?.a;
+  if (!kind) return;
+  document.getElementById('alertMenu').open = false;
+  const all = replay?.all || bars, sym = cur();
+  if (kind === 'price') {
+    const now = all.at(-1)?.close;
+    const v = prompt(`Alert when ${sym} crosses price:`, now ?? '');
+    const price = parseFloat(String(v).replace(/,/g, ''));
+    if (!(price > 0)) return;
+    alerts.push({ sym, price, up: now == null || price >= now });
+  } else {
+    // last = newest closed bar already seen, so a signal from before the alert existed doesn't fire
+    alerts.push({ sym, tf: document.getElementById('tf').value, kind, last: all.at(-2)?.time });
+  }
+  saveAlerts();
+  window.Notification?.requestPermission?.();   // desktop pop-ups, if the browser allows them
+};
+
+// ---- Signal alerts: checked on each closed bar, using the indicator settings from the menu ----
+const SIGNALS = { rsiSig: 'RSI Buy/Sell', rsiLvl: 'RSI levels', macd: 'MACD cross', sup: 'Supertrend' };
+function signalAt(bs, kind) {   // signal on the last bar of bs, or null
+  const c = bs.map(b => b.close), i = c.length - 1;
+  const cross = (a, b) => a[i - 1] == null || b[i - 1] == null || a[i] == null ? 0
+    : a[i - 1] <= b[i - 1] && a[i] > b[i] ? 1 : a[i - 1] >= b[i - 1] && a[i] < b[i] ? -1 : 0;
+  const dir = x => x > 0 ? 'above' : 'below';
+  if (kind === 'rsiSig' || kind === 'rsiLvl') {
+    const f = rsi(c, show.rsiLen);
+    if (kind === 'rsiSig') { const x = cross(f, ema(f, show.rsiSig)); return x > 0 && f[i] < 50 ? 'RSI Buy signal' : x < 0 && f[i] > 50 ? 'RSI Sell signal' : null; }
+    for (const lv of [show.rsiHi, show.rsiLo]) { const x = cross(f, c.map(() => lv)); if (x) return `RSI crossed ${dir(x)} ${lv} (RSI ${f[i].toFixed(1)})`; }
+    return null;
+  }
+  if (kind === 'macd') {
+    const ef = ema(c, show.macdFast), es = ema(c, show.macdSlow), m = ef.map((v, j) => j < show.macdSlow - 1 ? null : v - es[j]);
+    const x = cross(m, ema(m, show.macdSig));
+    return x ? `MACD crossed ${dir(x)} its signal` : null;
+  }
+  if (kind === 'sup') {
+    const st = supertrend(bs, show.supLen, show.supMult);
+    return st[i] && st[i - 1] && st[i].color !== st[i - 1].color ? (st[i].color === '#26a69a' ? 'Supertrend Buy' : 'Supertrend Sell') : null;
+  }
+  return null;
+}
+// ponytail: polls Binance every 30 s per pair+timeframe; a websocket per group if alerts must fire the instant a bar closes
+async function pollSignals() {
+  const groups = {};
+  for (const a of alerts.filter(a => a.kind)) (groups[a.sym + ' ' + a.tf] ||= []).push(a);
+  let changed = false;
+  for (const [key, list] of Object.entries(groups)) {
+    const [sym, tf] = key.split(' ');
+    try {
+      const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=500`);
+      if (!r.ok) continue;
+      const bs = (await r.json()).map(toBar).slice(0, -1);   // the newest kline is still forming
+      const t = bs.at(-1)?.time;
+      for (const a of list) {
+        if (!t || a.last === t) continue;
+        const fresh = a.last == null;
+        a.last = t; changed = true;
+        const text = !fresh && signalAt(bs, a.kind);
+        if (!text) continue;
+        fireAlert(`${sym} ${tf}: ${text}`, `Close ${fmtPx(bs.at(-1).close)}`);
+        if (a.once) alerts = alerts.filter(x => x !== a);
+      }
+    } catch { /* offline: try again next round */ }
+  }
+  if (changed) saveAlerts();
+}
+setInterval(pollSignals, 30000);
+drawAlerts(); connectAlerts();
+
+// ---- More history: scrolling near the left edge fetches the 1000 bars before the oldest one ----
+// ponytail: no upper limit on bars kept; indicators recompute over all of them on each tick.
+async function loadOlder() {
+  if (loadingOlder || noMoreHistory || !bars.length || picking) return;
+  loadingOlder = true;
+  const sym = cur(), tf = document.getElementById('tf').value, first = (replay?.all || bars)[0].time;
+  const status = document.getElementById('status');
+  status.textContent = 'Loading older bars…';
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=1000&endTime=${first * 1000 - 1}`);
+    if (!r.ok) throw new Error(r.status);
+    const older = (await r.json()).map(toBar);
+    if (sym !== cur() || first !== (replay?.all || bars)[0].time) return;   // pair or timeframe changed meanwhile
+    if (!older.length) { noMoreHistory = true; return; }
+    const range = main.timeScale().getVisibleLogicalRange();
+    if (replay) { replay.all = older.concat(replay.all); replay.idx += older.length; bars = replay.all.slice(0, replay.idx); }
+    else bars = older.concat(bars);
+    render();
+    if (range) main.timeScale().setVisibleLogicalRange({ from: range.from + older.length, to: range.to + older.length });  // keep the view still
+  } catch { /* try again on the next scroll */ }
+  finally {
+    loadingOlder = false;
+    const all = replay?.all || bars;
+    status.textContent = replay ? 'Replay' : `${sym} · ${tf} · Binance`;
+    status.textContent += ` · ${all.length.toLocaleString()} bars from ${new Date(all[0].time * 1000).toLocaleDateString(undefined, tzOpt())}${noMoreHistory ? ' (start of history)' : ''}`;
+  }
+}
+main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r && r.from < 20) loadOlder(); });
+
+// ---- Replay: hide everything after a chosen bar, then reveal bars one by one ----
+const rpBar = document.getElementById('replayBar'), rpPlay = document.getElementById('rpPlay');
+function startPick() {
+  if (replay) { bars = replay.all; rpPause(); render(); }
+  picking = true;
+  document.getElementById('main').classList.add('picking');
+  document.getElementById('status').textContent = 'Replay: click the bar to start from (Esc cancels)';
+}
+main.subscribeClick(p => {
+  if (!picking || p.time == null) return;
+  const all = replay?.all || bars, idx = all.findIndex(b => b.time === p.time) + 1;
+  if (idx < 2) return;
+  picking = false;
+  document.getElementById('main').classList.remove('picking');
+  document.getElementById('status').textContent = 'Replay';
+  replay = { all, idx, timer: null };
+  rpBar.hidden = false;
+  showReplay();
+});
+function showReplay() {
+  bars = replay.all.slice(0, replay.idx);
+  render();
+  document.getElementById('rpInfo').textContent = `${fmtTime(bars.at(-1).time)} · ${replay.all.length - replay.idx} bars left`;
+}
+function rpStep() {
+  if (replay.idx >= replay.all.length) return rpPause();
+  replay.idx++;
+  showReplay();
+}
+function rpPause() { clearInterval(replay?.timer); if (replay) replay.timer = null; rpPlay.textContent = '▶'; }
+function rpStart() { rpPause(); replay.timer = setInterval(rpStep, +document.getElementById('rpSpeed').value); rpPlay.textContent = '⏸'; }
+function exitReplay(redraw = true) {
+  picking = false;
+  document.getElementById('main').classList.remove('picking');
+  if (!replay) return;
+  rpPause();
+  bars = replay.all;
+  replay = null;
+  rpBar.hidden = true;
+  if (redraw) { render(); main.timeScale().scrollToRealTime(); document.getElementById('status').textContent = ''; }
+}
+document.getElementById('replayBtn').onclick = () => replay ? exitReplay() : startPick();
+document.getElementById('rpPick').onclick = startPick;
+document.getElementById('rpExit').onclick = () => exitReplay();
+document.getElementById('rpStep').onclick = () => { rpPause(); rpStep(); };
+rpPlay.onclick = () => replay.timer ? rpPause() : rpStart();
+document.getElementById('rpSpeed').onchange = () => { if (replay?.timer) rpStart(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && picking) { picking = false; document.getElementById('main').classList.remove('picking'); if (replay) showReplay(); else document.getElementById('status').textContent = ''; }
+});
+
+// every Binance pair, for the pair box's suggestions
+fetch('https://api.binance.com/api/v3/ticker/price').then(r => r.json()).then(list => {
+  document.getElementById('pairs').innerHTML = list.map(t => `<option value="${t.symbol}">`).join('');
+}).catch(() => {});
+</script>
+</body>
+</html>
