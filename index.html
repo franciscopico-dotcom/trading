@@ -2,13 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131722">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Crypto Chart</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-  body { margin: 0; background: #131722; color: #d1d4dc; font: 13px -apple-system, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  body { margin: 0; background: #131722; color: #d1d4dc; font: 13px -apple-system, sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
   header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2a2e39; }
   select, input { background: #1e222d; color: #d1d4dc; border: 1px solid #2a2e39; padding: 4px 6px; border-radius: 4px; }
-  #price { font-size: 16px; font-weight: 600; }
+  #price { font-size: 16px; font-weight: 600; white-space: nowrap; } #price small { font-size: 13px; font-weight: 400; }
   #ohlc { font-variant-numeric: tabular-nums; white-space: nowrap; } #ohlc i { font-style: normal; color: #787b86; margin-left: 8px; }
   .up { color: #26a69a; } .down { color: #ef5350; }
   #main { flex: 3; position: relative; min-height: 0; overflow: hidden; }
@@ -52,17 +56,69 @@
   #draw.active { pointer-events: all; cursor: crosshair; } #draw g { pointer-events: stroke; cursor: move; } #draw circle { pointer-events: all; cursor: grab; }
   #legend { position: absolute; left: 12px; top: 4px; z-index: 2; pointer-events: none; }
   #legend b:nth-of-type(1) { color: #2962ff; } #legend b:nth-of-type(2) { color: #ffeb3b; }
+  #listBtn { display: none; }
+  #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: #787b86; }
+  #draw.active, #draw g, #draw circle { touch-action: none; }   /* a finger draws/drags instead of scrolling */
+
+  /* ---- phones ---- */
+  @media (max-width: 760px) {
+    body { font-size: 14px; }
+    header { flex-wrap: wrap; gap: 6px 8px; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); }
+    header > * { order: 5; }
+    #star { order: 1; font-size: 20px; } #sym { order: 2; width: 5.4em; } #tf { order: 3; }
+    #price { order: 4; margin-left: auto; font-size: 16px; white-space: nowrap; } #price .chg, #price small { display: none; }
+    #ohlc { order: 4; flex-basis: 100%; font-size: 12px; white-space: normal; } #ohlc i:first-child { margin-left: 0; }
+    #status { order: 9; flex-basis: 100%; font-size: 11px; color: #787b86; } #status:empty { display: none; }
+    #listBtn { display: block; order: 8; margin-left: auto; }
+    select, input { font-size: 16px !important; }   /* 16px stops iOS zooming in on focus */
+    button, summary { font-size: 15px; } .caret, .lbl { display: none; }
+    #alertBtn, #replayBtn, #tzBtn, #ind summary, #listBtn { min-height: 36px; padding: 4px 9px; background: #1e222d; color: #d1d4dc; border: 1px solid #2a2e39; border-radius: 6px; }
+    #sym, #tf { min-height: 36px; }
+    #alertBtn, #ind summary { display: flex; align-items: center; box-sizing: border-box; height: 36px; }
+    summary::-webkit-details-marker { display: none; }
+
+    /* menus become bottom sheets */
+    #ind .menu, #alertMenu .amenu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 75dvh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 40; box-shadow: 0 -8px 30px #000a; white-space: normal; font-size: 15px; }
+    #ind .menu { grid-template-columns: 1fr auto; gap: 2px 8px; }   /* name | length on one line; longer settings indented below */
+    #ind .menu > span { grid-column: 1 / -1; margin: 0 0 6px 30px; color: #787b86; line-height: 2.3; }
+    #ind .menu > span:empty { margin: 0; line-height: 0; } #ind .menu > label { padding: 7px 0; }
+    #ind .menu input[type=number] { width: 3.4em !important; padding: 5px; }
+    #ind .menu input[type=checkbox], #ind .menu input[type=radio] { width: 20px; height: 20px; vertical-align: middle; }
+    #alertMenu .amenu button { padding: 12px 10px; font-size: 16px; }
+
+    /* drawing tools: a scrolling toolbar along the bottom */
+    #wrap { flex-direction: column; min-width: 0; width: 100%; }
+    #tools { order: 2; width: auto; min-width: 0; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid #2a2e39; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); gap: 2px; }
+    #tools button { min-width: 42px; height: 40px; font-size: 18px; flex-shrink: 0; }
+    #dcol { flex-shrink: 0; margin: 6px 4px; }
+    #charts { order: 1; flex: 1; min-height: 0; }
+    #rsi { flex: 1; }
+    #quote { left: 6px; top: 6px; gap: 4px; } #quote div { padding: 2px 8px; font-size: 13px; } #spread { display: none; }
+    #legend { left: 8px; font-size: 13px; }
+
+    /* watchlist + alerts slide in from the right */
+    #watch { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 86vw); z-index: 35; background: #131722; transform: translateX(100%); transition: transform .2s; box-shadow: -8px 0 30px #000a; padding-top: env(safe-area-inset-top); }
+    body.list-open #watch { transform: none; }
+    #watch h4 { font-size: 13px; padding: 12px 14px; } .row { padding: 12px 14px; font-size: 15px; }
+    #tgBtn { font-size: 13px !important; padding: 4px 8px; }
+
+    #toasts { left: 8px; right: 8px; bottom: 64px; } .toast { font-size: 15px; }
+    #replayBar { bottom: 40px; } #replayBar button { font-size: 20px; padding: 6px 10px; }
+  }
+  @media (hover: none) { .row button { visibility: visible; } }   /* no hover on touch screens: always show × */
+  @media (pointer: coarse) { #draw [stroke="transparent"] { stroke-width: 26px; } #draw circle { r: 9px; } }   /* finger-sized grab areas */
 </style>
 </head>
 <body>
 <header>
   <button id="star" title="Add to watchlist">☆</button>
+  <button id="listBtn" title="Watchlist and alerts">☰</button>
   <input id="sym" value="BTCEUR" size="12" list="pairs" placeholder="Pair, e.g. ETHEUR"><datalist id="pairs"></datalist>
   <select id="tf">
     <option>1m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option><option>1d</option>
   </select>
   <button id="replayBtn" title="Replay: pick a bar, then play the chart forward from there">⏪ Replay</button>
-  <details id="alertMenu"><summary id="alertBtn" title="Add an alert for this pair">⏰ Alert ▾</summary><div class="amenu">
+  <details id="alertMenu"><summary id="alertBtn" title="Add an alert for this pair">⏰ Alert<span class="caret"> ▾</span></summary><div class="amenu">
     <button data-a="price">Price crosses…</button>
     <b>SIGNALS ON THIS TIMEFRAME</b>
     <button data-a="rsiSig">RSI Buy/Sell signal</button>
@@ -71,7 +127,7 @@
     <button data-a="sup">Supertrend flip</button>
   </div></details>
   <button id="tzBtn" title="Chart times: click to switch between UTC and your local time"></button>
-  <details id="ind"><summary>Indicators ▾</summary><div class="menu">
+  <details id="ind"><summary title="Indicators">ƒx<span class="lbl"> Indicators</span><span class="caret"> ▾</span></summary><div class="menu">
     <b>ON THE CHART</b>
     <label><input type="checkbox" data-k="vol"> Volume</label>
     <label><input type="checkbox" data-k="sig"> Buy/Sell signals</label>
@@ -163,6 +219,11 @@ document.getElementById('tzBtn').onclick = () => {
   applyTz();
 };
 applyTz();
+
+// bigger axis text on phones
+const phone = matchMedia('(max-width: 760px)');
+const fitFonts = () => { for (const c of [main, rsiChart]) c.applyOptions({ layout: { fontSize: phone.matches ? 14 : 12 } }); };
+phone.addEventListener('change', fitFonts); fitFonts();
 
 // volume: own scale squeezed into the bottom 20% of the price pane
 const volS = main.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
@@ -369,7 +430,12 @@ menu.onchange = e => {
 };
 applyInd();
 // close the menu when clicking elsewhere
-document.addEventListener('click', e => { for (const id of ['ind', 'alertMenu']) if (!e.target.closest('#' + id)) document.getElementById(id).open = false; });
+document.addEventListener('click', e => {
+  for (const id of ['ind', 'alertMenu']) if (!e.target.closest('#' + id)) document.getElementById(id).open = false;
+  // phone: the watchlist panel closes on a tap outside it, or after picking a row
+  if (e.target.closest('#listBtn')) document.body.classList.toggle('list-open');
+  else if (!e.target.closest('#watch') || (e.target.closest('.row') && !e.target.closest('button, .once'))) document.body.classList.remove('list-open');
+});
 
 const toBar = k => ({ time: k[0] / 1000, open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
 
@@ -427,7 +493,7 @@ async function load() {
     const t = JSON.parse(e.data), up = +t.p >= 0, sign = up ? '+' : '';
     const fmt = fmtP;
     const el = document.getElementById('price');
-    el.textContent = `${fmt(t.c)}  ${sign}${fmt(t.p)} (${sign}${(+t.P).toFixed(2)}%) 24h`;
+    el.innerHTML = `${fmt(t.c)} <span class="chg">${sign}${fmt(t.p)}</span> (${sign}${(+t.P).toFixed(2)}%) <small>24h</small>`;
     el.className = up ? 'up' : 'down';
   };
 }
@@ -513,7 +579,7 @@ document.getElementById('clear').onclick = () => {
   if (drawings.length && confirm(`Remove all ${drawings.length} drawings on this pair?`)) { drawings = []; selected = null; saveDrawings(); }
 };
 const evPt = e => { const r = svg.getBoundingClientRect(); return toPt(e.clientX - r.left, e.clientY - r.top); };
-svg.addEventListener('mousedown', e => {
+svg.addEventListener('pointerdown', e => {
   if (tool === 'cursor') {
     const g = e.target.closest('[data-i]');
     selected = g ? +g.dataset.i : null;
@@ -531,7 +597,7 @@ svg.addEventListener('mousedown', e => {
   else if (!pending) pending = { type: tool, a: pt, b: pt, color: drawColor };       // first click
   else { pending.b = pt; drawings.push(pending); saveDrawings(); setTool('cursor'); }  // second click
 });
-svg.addEventListener('mousemove', e => { if (pending) { const pt = evPt(e); if (pt.p != null) pending.b = pt; } });
+svg.addEventListener('pointermove', e => { if (pending) { const pt = evPt(e); if (pt.p != null) pending.b = pt; } });
 svg.addEventListener('dblclick', e => {
   const g = e.target.closest('[data-i]'), d = g && drawings[+g.dataset.i];
   if (d?.type !== 'text') return;
@@ -540,7 +606,7 @@ svg.addEventListener('dblclick', e => {
 });
 // dragging: a handle moves that end, the body moves the whole drawing
 let drag = null;
-document.addEventListener('mousemove', e => {
+document.addEventListener('pointermove', e => {
   if (!drag) return;
   const pt = evPt(e), d = drawings[drag.i];
   if (pt.p == null) return;
@@ -548,8 +614,8 @@ document.addEventListener('mousemove', e => {
   const dt = pt.t - drag.start.t, dp = pt.p - drag.start.p;
   for (const k of ['a', 'b']) if (drag.orig[k]) d[k] = { t: drag.orig[k].t + dt, p: drag.orig[k].p + dp };
 });
-document.addEventListener('mouseup', () => { if (drag) { saveDrawings(); drag = null; } });
-document.addEventListener('mousedown', e => { if (!e.target.closest('#draw, #dcol')) selected = null; });
+document.addEventListener('pointerup', () => { if (drag) { saveDrawings(); drag = null; } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#draw, #dcol')) selected = null; });
 const dcol = document.getElementById('dcol');
 dcol.addEventListener('input', () => {
   if (selected != null) { drawings[selected].color = dcol.value; saveDrawings(); }
