@@ -613,15 +613,26 @@ function drawAlertLines() {
   alertLines = alerts.filter(a => a.sym === cur() && a.price != null).map(a =>
     candles.createPriceLine({ price: a.price, color: '#ff9800', lineStyle: 2, lineWidth: 1, title: '⏰' }));
 }
+const MODES = {
+  repeat: ['🔁', 'Repeats at the same level every time the price crosses'],
+  step: ['±5%', 'After it triggers it moves 5% further the same way: up → +5%, down → −5%'],
+  once: ['1×', 'Only once: removed after it triggers'],
+};
+const mode = a => a.once ? 'once' : a.step ? 'step' : 'repeat';
 function drawAlerts() {
   const al = document.getElementById('al');
   al.innerHTML = alerts.length ? '' : '<div class="row" style="cursor:default;color:#787b86">No alerts</div>';
   for (const a of alerts) {
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = `<span>${a.sym}${a.kind ? ' ' + a.tf : ''}</span><span>${a.kind ? SIGNALS[a.kind] : (a.up ? '↑ ' : '↓ ') + fmtPx(a.price)}</span><span class="once" title="${a.once ? 'Only once: removed after it triggers. Click to make it repeat' : 'Repeats: triggers every time the price crosses. Click for only once'}">${a.once ? '1×' : '🔁'}</span><button title="Remove">×</button>`;
+    row.innerHTML = `<span>${a.sym}${a.kind ? ' ' + a.tf : ''}</span><span>${a.kind ? SIGNALS[a.kind] : (a.up ? '↑ ' : '↓ ') + fmtPx(a.price)}</span><span class="once" title="${MODES[mode(a)][1]} (click to change)">${MODES[mode(a)][0]}</span><button title="Remove">×</button>`;
     row.onclick = () => { document.getElementById('sym').value = a.sym; if (a.kind) document.getElementById('tf').value = a.tf; load(); drawWatch(); };
-    row.querySelector('.once').onclick = e => { e.stopPropagation(); a.once = !a.once; saveAlerts(); };
+    row.querySelector('.once').onclick = e => {   // cycle: repeat → ±5% (price alerts only) → once → repeat
+      e.stopPropagation();
+      const m = mode(a), next = m === 'repeat' && !a.kind ? 'step' : m === 'once' ? 'repeat' : 'once';
+      a.once = next === 'once'; a.step = next === 'step';
+      saveAlerts();
+    };
     row.querySelector('button').onclick = e => { e.stopPropagation(); alerts = alerts.filter(x => x !== a); saveAlerts(); };
     al.append(row);
   }
@@ -638,16 +649,20 @@ function checkAlerts(sym, px) {
   const prev = lastPx[sym];
   lastPx[sym] = px;
   if (prev == null) return;
-  const now = Date.now();
-  // crossed either way; a repeating alert then rests a minute so a price wobbling on the level doesn't spam
-  const crossed = alerts.filter(a => a.sym === sym && (prev < a.price) !== (px < a.price));
+  const now = Date.now(), hit = [], msgs = [];
+  const crossed = alerts.filter(a => a.sym === sym && (prev < a.price) !== (px < a.price));   // crossed either way
   if (!crossed.length) return;
-  crossed.forEach(a => a.up = px < a.price);   // next crossing is the other way
-  const hit = crossed.filter(a => !(now - a.fired < 60000));
-  hit.forEach(a => a.fired = now);
+  for (const a of crossed) {
+    const was = a.price;
+    if (a.step) a.price = +(was * (px > was ? 1.05 : 0.95)).toPrecision(8);   // ±5% mode: move on the same way
+    a.up = px < a.price;
+    if (!a.step && now - a.fired < 60000) continue;   // same-level repeat rests a minute so a wobble doesn't spam
+    a.fired = now; hit.push(a);
+    msgs.push([`${a.sym} crossed ${fmtPx(was)}`, `Price now ${fmtPx(px)}` + (a.step ? ` · next alert ${a.up ? '↑' : '↓'} ${fmtPx(a.price)}` : '')]);
+  }
   alerts = alerts.filter(a => !(a.once && hit.includes(a)));
   saveAlerts();
-  for (const a of hit) fireAlert(`${a.sym} crossed ${fmtPx(a.price)}`, `Price now ${fmtPx(px)}`);
+  for (const [title, body] of msgs) fireAlert(title, body);
 }
 function fireAlert(title, body) {
   const t = document.createElement('div');
